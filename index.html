@@ -407,7 +407,14 @@ const state = {
 function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function show(id){ $$(".screen").forEach(x=>x.classList.remove("active")); $(id).classList.add("active"); }
 function currCodeForLocale(locale){ if(locale.startsWith("th")) return "THB"; if(locale.startsWith("en")) return "USD"; if(locale.startsWith("ja")) return "JPY"; return "USD"; }
-function money(n){ return new Intl.NumberFormat(state.currency.locale,{style:"currency",currencyDisplay:"symbol",currency:currCodeForLocale(state.currency.locale),maximumFractionDigits:0}).format(Math.round(n)); }
+function money(n, locale=state.currency.locale){ return new Intl.NumberFormat(locale,{style:"currency",currencyDisplay:"symbol",currency:currCodeForLocale(locale),maximumFractionDigits:0}).format(Math.round(n)); }
+const LOCATION_PREMIUM={lb:1,pk:1.15,or:1.27,rd:1.35,yl:1.45,gr:1.65,bl:1.95};
+function startingCash(sc){
+  // Afford a starter property without needing the Bank on turn one.
+  const starterPrices=sc.buildings.map(b=>b.price*(LOCATION_PREMIUM[b.set]||1)).sort((a,b)=>a-b);
+  const typicalStarter=starterPrices[Math.min(2,starterPrices.length-1)] || sc.macro.salary*3;
+  return Math.ceil((typicalStarter*1.15)/sc.macro.salary)*sc.macro.salary;
+}
 function pct(v){ return (v*100).toFixed(1)+"%"; }
 function logMsg(x){ state.log.unshift(x); renderLog(); }
 function setStatus(t){ $("#status").textContent=t; $("#statusTop").textContent=t; $("#onlineStatus").textContent = state.online.active ? `Online: ${state.online.isHost ? "Host" : "Client"} (${state.online.room})` : "Offline"; }
@@ -448,7 +455,7 @@ function renderWizardPreview(){
   const sc=DATA.scenarios[$("#scenario").value];
   $("#macroPreview").textContent=`${sc.name}: Infl ${pct(sc.macro.inflation)} • Rate ${pct(sc.macro.rate)} • Cap ${pct(sc.macro.capRate)}`;
   $("#previewPlayers").textContent = wizardPlayers.length ? wizardPlayers.map(p=>`${p.emoji} ${p.name}`).join(", ") : "—";
-  $("#previewCash").textContent = money(sc.macro.salary*3);
+  $("#previewCash").textContent = money(startingCash(sc), sc.locale);
 }
 
 $("#startGame").onclick=()=>{
@@ -513,7 +520,7 @@ function bootstrapGame(scKey, wp){
     // In online mode, players are seats; host defines all seats here.
     if(state.online.isHost){
       const players = wp.length ? wp : [{name:"Host", color:"t0", emoji:"🎩"}];
-      state.players = players.map(p=>({name:p.name,color:p.color,emoji:p.emoji,cash:sc.macro.salary*3,pos:0,inJail:false,jailTries:0,deposits:0,loans:[],housesBuilt:0}));
+      state.players = players.map(p=>({name:p.name,color:p.color,emoji:p.emoji,cash:startingCash(sc),pos:0,inJail:false,jailTries:0,deposits:0,loans:[],housesBuilt:0}));
       // The local device (host) is seat 0 by default unless first name differs
       state.online.seatIndex = 0;
       buildBoard(sc); buildStocks(sc);
@@ -530,7 +537,7 @@ function bootstrapGame(scKey, wp){
     }
   }else{
     // Local pass-and-play
-    state.players = wp.map(p=>({name:p.name,color:p.color,emoji:p.emoji,cash:sc.macro.salary*3,pos:0,inJail:false,jailTries:0,deposits:0,loans:[],houses:0}));
+    state.players = wp.map(p=>({name:p.name,color:p.color,emoji:p.emoji,cash:startingCash(sc),pos:0,inJail:false,jailTries:0,deposits:0,loans:[],houses:0}));
     buildBoard(sc); buildStocks(sc);
     logMsg(`Local game: ${sc.name}.`);
   }
@@ -543,6 +550,7 @@ function buildBoard(sc){
   const add=(i,type,name,opts={})=>state.tiles.push({i,type,name,owner:null,mortgaged:false,houses:0,hotel:false,...opts});
   add(0,"go","GO",{pay:sc.macro.salary});
   const injects={5:["bank","City Bank",{}],7:["chance","Market Chance",{}],10:["jail","Detention",{}],12:["stock","Stock Exchange",{}],15:["chest","Life Event",{}],18:["casino","Casino",{}],20:["free","Free Parking",{}],22:["tax","Property Tax",{pay:sc.macro.salary*0.8}],25:["chance","Market Chance",{}],28:["stock","Stock Exchange",{}],30:["goto","Go To Detention",{}],35:["chest","Life Event",{}],38:["tax","Luxury Tax",{pay:sc.macro.salary*0.6}]};
+  const neighborhoodPrice=Math.round(Math.min(...sc.buildings.map(b=>b.price))*1.2);
   let i=1,p=0;
   while(i<40){
     if(injects[i]){ const [t,n,o]=injects[i]; add(i,t,n,o); i++; continue; }
@@ -551,13 +559,13 @@ function buildBoard(sc){
       add(i,"prop",name,{set:B.set, basePrice:B.price, desc:B.desc, baseCap:sc.macro.capRate, houseCost: Math.max( B.price*0.08 , sc.macro.salary*2 )});
       i++; continue;
     }
-    add(i,"prop","Local Block",{set:"lb", basePrice: 4500000, desc:"Generic mixed-use", baseCap:sc.macro.capRate, houseCost: sc.macro.salary*2}); i++;
+    add(i,"prop","Local Block",{set:"lb", basePrice: neighborhoodPrice, desc:"Neighborhood mixed-use property", baseCap:sc.macro.capRate, houseCost: sc.macro.salary*2}); i++;
   }
 }
 function buildStocks(sc){ state.stocks = sc.stocks.map(s=>({ ...s, pos:{} })); }
 
 function idxToGrid(i){const p=i%40;if(p<=10)return{r:11,c:11-p};if(p<=20)return{r:11-(p-10),c:1};if(p<=30)return{r:1,c:(p-20)};return{r:(p-30),c:11};}
-function adjPrice(t){ const loc={lb:1.0,pk:1.15,or:1.27,rd:1.35,yl:1.45,gr:1.65,bl:1.95}[t.set]||1; const inf=Math.pow(1+state.macro.inflation,(state.day-1)/7); return Math.round(t.basePrice*loc*inf); }
+function adjPrice(t){ const loc=LOCATION_PREMIUM[t.set]||1; const inf=Math.pow(1+state.macro.inflation,(state.day-1)/7); return Math.round(t.basePrice*loc*inf); }
 function isFullSetOwned(set, owner){ if(owner==null) return false; const all=state.tiles.filter(x=>x.type==="prop"&&x.set===set); return all.length && all.every(x=>x.owner===owner); }
 function baseMonthlyRent(t){
   let rent = (adjPrice(t) * (t.baseCap || state.macro.capRate))/12;
@@ -695,7 +703,7 @@ function onLand(){
       if(t.owner==null){ offerBuyOrAuction(t); }
       else if(t.owner!==state.turn && !t.mortgaged){ const rent=baseMonthlyRent(t); transfer(p, state.players[t.owner], rent, `Rent for ${t.name}`); }
       break;
-    case "bank": openBank(); break;
+    case "bank": openBank(true); break;
     case "stock": if(state.options.stocks) openStocks(); break;
     case "casino": if(state.options.casino) openCasino(); break;
     case "chance": newsCard(); break;
@@ -857,25 +865,53 @@ function openStocks(){
 
 /* ================== Bank & Casino ================== */
 $("#bankBtn").onclick=()=>openBank();
-function openBank(){
+function openBank(allowLanding=false){
   const p=current();
+  if(!p || (turnLocked() && !allowLanding)) return;
+  const loans=p.loans ??= [];
+  const debt=loans.reduce((sum,loan)=>sum+loan.principal,0);
+  const collateral=state.tiles.reduce((sum,t)=>sum+(t.owner===state.turn && !t.mortgaged ? adjPrice(t)*0.25 : 0),0);
+  const available=Math.max(0,Math.floor(startingCash(DATA.scenarios[state.scenario])*2+collateral-debt));
+  const rate=Math.max(state.macro.rate+0.03,0.05);
   showModal(`<h3>City Bank</h3>
-    <p>Policy rate ${pct(state.macro.rate)} • Deposits earn daily interest.</p>
-    <div class="row" style="gap:8px"><input id="amt" class="input" placeholder="Amount" /></div>
+    <p>Deposit rate ${pct(state.macro.rate)} • Loan rate ${pct(rate)}</p>
+    <p class="tag">Cash ${money(p.cash)} • Deposits ${money(p.deposits||0)} • Debt ${money(debt)} • Available credit ${money(available)}</p>
+    <div class="row" style="gap:8px"><input id="amt" class="input" inputmode="numeric" type="number" min="1" step="1" placeholder="Amount" aria-label="Bank amount" /></div>
+    <p id="bankMessage" role="status"></p>
     <div class="row" style="gap:8px;margin-top:8px">
       <button class="btn" id="loan">Take Loan</button>
+      <button class="btn" id="repay">Repay Loan</button>
       <button class="btn" id="dep">Deposit</button>
       <button class="btn" id="with">Withdraw</button>
-    </div>`,
-    [{label:"Close",primary:true,cb:closeModal}]);
-  $("#loan").onclick=()=> onlineGate("LOAN",{amt:Number($("#amt").value||0)}, ()=>{
-    const a=Number($("#amt").value||0); if(a>0){ p.cash+=a; p.loans.push({principal:a,rate:Math.max(state.macro.rate+0.03,0.05)}); logMsg(`Loan +${money(a)}.`); closeModal(); renderPanels(); return {kind:"LOAN",amt:a}; } return {kind:"NOP"};
-  });
-  $("#dep").onclick=()=> onlineGate("DEPOSIT",{amt:Number($("#amt").value||0)}, ()=>{
-    const a=Number($("#amt").value||0); if(a>0&&p.cash>=a){ p.cash-=a; p.deposits=(p.deposits||0)+a; logMsg(`Deposited ${money(a)}.`); closeModal(); renderPanels(); return {kind:"DEPOSIT",amt:a}; } return {kind:"NOP"};
-  });
-  $("#with").onclick=()=> onlineGate("WITHDRAW",{amt:Number($("#amt").value||0)}, ()=>{
-    const a=Number($("#amt").value||0); if(a>0&&(p.deposits||0)>=a){ p.deposits-=a; p.cash+=a; logMsg(`Withdrew ${money(a)}.`); closeModal(); renderPanels(); return {kind:"WITHDRAW",amt:a}; } return {kind:"NOP"};
+    </div>`, [{label:"Close",primary:true,cb:closeModal}]);
+  const instructions={
+    loan:{type:"LOAN",limit:available,label:"available credit",apply(a){p.cash+=a;loans.push({principal:a,rate});}},
+    repay:{type:"REPAY",limit:Math.floor(Math.min(p.cash,Math.ceil(debt))),label:"cash and loan balance",apply(a){
+      let remaining=Math.min(a,debt);
+      p.cash-=remaining;
+      for(const loan of loans){
+        const paid=Math.min(remaining,loan.principal);
+        loan.principal-=paid; remaining-=paid;
+      }
+      p.loans=loans.filter(loan=>loan.principal>0.000001);
+    }},
+    dep:{type:"DEPOSIT",limit:p.cash,label:"cash",apply(a){p.cash-=a;p.deposits=(p.deposits||0)+a;}},
+    with:{type:"WITHDRAW",limit:Math.floor(p.deposits||0),label:"deposit balance",apply(a){p.deposits-=a;p.cash+=a;}}
+  };
+  Object.entries(instructions).forEach(([id,action])=>{
+    $("#"+id).onclick=()=>{
+      const amt=Number($("#amt").value);
+      if(!Number.isSafeInteger(amt)||amt<1){$("#bankMessage").textContent="Enter a positive whole amount.";return;}
+      if(amt>action.limit){$("#bankMessage").textContent=`Amount exceeds your ${action.label}.`;return;}
+      // Client banking is not implemented by the original room protocol.
+      if(state.online.active&&!state.online.isHost){$("#bankMessage").textContent="Banking is available to the host or in local play.";return;}
+      onlineGate(action.type,{amt},()=>{
+        action.apply(amt);
+        logMsg(`Bank: ${action.type.toLowerCase()} ${money(amt)}.`);
+        renderPanels(); openBank();
+        return {kind:action.type,amt};
+      });
+    };
   });
 }
 
