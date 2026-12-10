@@ -116,6 +116,59 @@ border:1px solid #202633;box-shadow:0 40px 120px rgba(0,0,0,.6), inset 0 0 0 1px
 /* Property Set Colors */
 .br{background:#7b4a2e}.lb{background:#9ed6ff}.pk{background:#ff9ad6}.or{background:#ffa552}
 .rd{background:#ff6b6b}.yl{background:#ffe066}.gr{background:#7adf88}.bl{background:#6ca8ff}
+
+/* Editorial, board-first layout */
+:root{color-scheme:dark;--accent:#dcf9eb;--good:#83dabc;--warn:#ffb0a0;--ink:#f1f4ef;--mut:#a9b9b2;--edge:#2a3935;--card:#182321;--glass:#1f2c29;--shadow:0 18px 44px #0003;--inner:none}
+html,body{background:#111917;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+.topbar{background:#111917;border-color:#30413a;padding-top:env(safe-area-inset-top);backdrop-filter:none}
+.topbar .row.spread{max-width:1380px;margin:auto;padding:12px clamp(12px,4vw,30px)}
+.badge,.eyebrow{color:#a0dabb;font-size:10px;font-weight:760;text-transform:uppercase;letter-spacing:.15em}
+.badge{background:#24372f;border-color:#3a5547}
+.tag,.hint{color:var(--mut)} .tag{line-height:1.5}
+.container{max-width:1380px;padding:clamp(12px,3vw,26px)}
+.panel,.card{border-radius:18px;border-color:#2b3b35;background:var(--card);box-shadow:none}
+.panel{padding:clamp(14px,2vw,24px)}
+.btn,.input,select{min-height:44px;font:650 14px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;touch-action:manipulation;border-radius:10px}
+.btn{background:#243531;border:1px solid #3a5149}
+.btn:not(:disabled):hover{filter:brightness(1.12)}
+.btn:disabled{opacity:.44;cursor:not-allowed}
+.btn.ghost{background:transparent;border-style:solid}
+.btn.warn{background:#462b25;color:#ffd5cc;border:1px solid #794b42}
+.input,select{min-width:0;background:#111c18;border-color:#3b5048;font-size:16px;font-weight:500}
+:where(button,input,select):focus-visible{outline:2px solid #c9ffdc;outline-offset:3px}
+.row{min-width:0}.item{min-width:0;overflow-wrap:anywhere;border-color:#384944}
+.hero{max-width:1000px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,.8fr);text-align:left;gap:clamp(18px,5vw,64px);padding:clamp(22px,6vw,82px);min-height:360px;background:radial-gradient(ellipse at 100% 0,#253b31,#172520 57%,#151e1b);align-items:center}
+.heroMain{min-width:0}.heroTitle{margin:14px 0 10px;font-size:clamp(38px,7vw,72px);line-height:.92;font-weight:790;letter-spacing:-.075em}
+.heroSub{margin:14px 0 20px;line-height:1.55;color:#d0dfd6;max-width:34ch}
+.heroButtons,.roomButtons{display:flex;flex-wrap:wrap;gap:8px}
+.onlineCard{align-self:center;width:100%;padding:20px;background:#14211de8;border-color:#486457}
+.onlineCard .hint{line-height:1.55;margin:14px 0 0}
+.roomButtons{margin-top:12px}.roomButtons>input{flex:1 1 125px;min-width:0}.roomButtons>button{flex:none}
+.wizard{align-items:start;grid-template-columns:minmax(0,1fr) minmax(260px,360px)}
+.wizard .h2{letter-spacing:-.022em}.wizard #scenario{margin-top:12px}.wizard .item{margin-top:6px}
+.setup-player{display:grid;grid-template-columns:minmax(0,1fr) minmax(95px,.45fr) minmax(64px,.34fr) auto;gap:8px;margin-top:8px}
+.setup-player>select{max-width:none!important}
+.play{grid-template-columns:minmax(0,1fr) minmax(245px,340px);gap:16px;align-items:start}
+.stage{background:#182723;border-color:#374e45;padding:clamp(5px,1.5vw,14px);box-shadow:none}
+.neonEdge{display:none}.board{width:min(100%,720px);grid-template-columns:repeat(11,minmax(0,1fr));grid-template-rows:repeat(11,minmax(0,1fr));gap:3px}
+.tile{min-width:0;min-height:0;border-radius:6px;color:var(--ink);background:#243630;border-color:#40564e;box-shadow:none;overflow:hidden;font:inherit;font-size:clamp(7px,.8vw,11px);line-height:1.15;padding:5px 2px 11px;transition:background .14s}
+.tile:hover{background:#335247;transform:none;box-shadow:none}
+.tileName{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.tileShort{display:none}
+.bar{height:4px;border-radius:0}.price{bottom:2px;white-space:nowrap;font-size:clamp(6px,.67vw,9px)}.owner{right:2px;bottom:2px;width:8px;height:8px}
+.center{border-style:solid;border-color:#3b5047;background:radial-gradient(ellipse at top,#273e34,#1d2e28)}
+.centerInner .logo{font-size:clamp(14px,4vw,42px);letter-spacing:-.065em;line-height:1}.centerInner .sub{font-size:clamp(9px,1.4vw,13px);margin-top:8px}
+.token{pointer-events:none;width:clamp(12px,2vw,19px);height:clamp(12px,2vw,19px);border:1.5px solid #15201b;box-shadow:0 1px 4px #000a;z-index:2}
+.sidebar{grid-template-rows:none;gap:10px}.turn-actions{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:5px;margin:9px 0}
+.turn-actions .btn{padding-inline:4px}
+#players{display:grid;gap:6px;margin-top:8px}#players .item{padding:8px}
+.log{height:140px;white-space:pre-wrap;overflow-wrap:anywhere;background:#111c18}
+.sheet{width:min(620px,94vw);min-width:0;max-height:calc(100dvh - 30px);overflow:auto;border-radius:20px;background:#1b2a24;border-color:#41564c;overscroll-behavior:contain}
+.sheet>.row{flex-wrap:wrap}.sheet .item{align-items:flex-start;flex-wrap:wrap}.sheet .item .btn{margin-bottom:4px}
+.pass{background:#101e18}
+@media(max-width:850px){.play,.wizard{grid-template-columns:minmax(0,1fr)}.play .sidebar{display:contents}.play .turn-card{grid-row:1}.play .stage{grid-row:2}}
+@media(max-width:620px){.hero{grid-template-columns:minmax(0,1fr);gap:24px}.setup-player{grid-template-columns:minmax(0,1fr) minmax(70px,.65fr) auto}.setup-player #playerName{grid-column:1/-1}.board{gap:2px;padding:7px}.tile{padding:3px 1px 2px}.tileName,.price{display:none}.tileShort{display:block;font-size:clamp(6px,1.8vw,9px);font-weight:700}.owner{width:7px;height:7px;right:0;bottom:0}.bar{height:3px}.stage .board{margin:0}.row.spread{align-items:flex-start;gap:9px}.tag{text-align:right}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
 </style>
 </head>
 <body>
@@ -123,10 +176,10 @@ border:1px solid #202633;box-shadow:0 40px 120px rgba(0,0,0,.6), inset 0 0 0 1px
   <div class="topbar">
     <div class="row spread">
       <div class="row" style="gap:8px">
-        <span class="badge">PWA</span>
+        <span class="badge">Boardroom</span>
         <strong>City Ledger Online</strong>
       </div>
-      <div class="tag" id="statusTop">Ready</div>
+      <div class="tag" id="statusTop" role="status" aria-live="polite">Ready</div>
     </div>
   </div>
 
@@ -134,25 +187,25 @@ border:1px solid #202633;box-shadow:0 40px 120px rgba(0,0,0,.6), inset 0 0 0 1px
   <section id="home" class="screen active">
     <div class="container">
       <div class="panel hero">
-        <div class="heroTitle">A live-economy board with online play.</div>
-        <div class="heroSub">Static hosting (GitHub Pages), realtime via Supabase, full-screen iPad PWA.</div>
-        <div class="row" style="gap:12px">
-          <button class="btn primary" id="goNew">New Local Game</button>
-          <button class="btn" id="goResume">Resume</button>
-          <button class="btn ghost" id="goSettings">Settings</button>
-        </div>
-        <div class="grid" style="margin-top:12px">
-          <div class="card">
-            <div class="row spread"><strong>Online</strong><span class="tag" id="onlineStatus">Offline</span></div>
-            <div class="row" style="gap:8px;margin-top:8px">
-              <button class="btn good" id="hostBtn">Host Online</button>
-              <input class="input" id="joinCode" placeholder="Enter room code" style="max-width:180px">
-              <button class="btn" id="joinBtn">Join Online</button>
-            </div>
-            <div class="hint">Host shares a link like <code>?room=ABC123&host=1</code>. Guests join with <code>?room=ABC123</code>.</div>
+        <div class="heroMain">
+          <div class="eyebrow">The city is yours to build</div>
+          <h1 class="heroTitle">City Ledger.</h1>
+          <p class="heroSub">Buy property, build your portfolio, and outplay your friends across Bangkok, New York, and Tokyo.</p>
+          <div class="heroButtons">
+            <button class="btn primary" id="goNew">New Local Game</button>
+            <button class="btn" id="goResume">Resume</button>
+            <button class="btn ghost" id="goSettings">Setup</button>
           </div>
         </div>
-        <div class="hint">Safari → Share → <strong>Add to Home Screen</strong></div>
+        <div class="card onlineCard">
+          <div class="row spread"><strong>Online rooms</strong><span class="tag" id="onlineStatus">Offline</span></div>
+          <div class="roomButtons">
+            <button class="btn" id="hostBtn">Host</button>
+            <input class="input" id="joinCode" aria-label="Room code" placeholder="Room code" autocomplete="off">
+            <button class="btn" id="joinBtn">Join</button>
+          </div>
+          <p class="hint">Playing together on one device? Start a local game to pass and play without a room.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -162,20 +215,20 @@ border:1px solid #202633;box-shadow:0 40px 120px rgba(0,0,0,.6), inset 0 0 0 1px
     <div class="container wizard">
       <div class="panel">
         <div class="row spread"><h2 class="h2">1. City & Economy</h2><span class="tag" id="macroPreview">—</span></div>
-        <select id="scenario" class="input">
+        <select id="scenario" class="input" aria-label="Select city">
           <option value="bangkok">Bangkok — THB</option>
           <option value="nyc">New York — USD</option>
           <option value="tokyo">Tokyo — JPY</option>
         </select>
 
         <h2 class="h2" style="margin-top:14px">2. Players</h2>
-        <div class="row" style="gap:8px">
-          <input id="playerName" class="input" placeholder="Add player name" />
-          <select id="playerColor" class="input" style="max-width:140px">
+        <div class="setup-player">
+          <input id="playerName" class="input" maxlength="24" aria-label="Add player name" placeholder="Add player name" />
+          <select id="playerColor" aria-label="Token color" class="input" style="max-width:140px">
             <option value="t0">Gold</option><option value="t1">Ice</option><option value="t2">Rose</option>
             <option value="t3">Mint</option><option value="t4">Coral</option><option value="t5">Lavender</option>
           </select>
-          <select id="playerEmoji" class="input" style="max-width:100px">
+          <select id="playerEmoji" aria-label="Token icon" class="input" style="max-width:100px">
             <option>🚗</option><option>🐱</option><option>🛩️</option><option>🚀</option><option>🦊</option><option>🎩</option>
           </select>
           <button class="btn" id="addPlayer">Add</button>
@@ -183,7 +236,7 @@ border:1px solid #202633;box-shadow:0 40px 120px rgba(0,0,0,.6), inset 0 0 0 1px
         <div id="playerList" class="grid" style="margin-top:8px"></div>
 
         <h2 class="h2" style="margin-top:14px">3. Rules</h2>
-        <label class="item"><span>Fast Play (harsher bankruptcies)</span><input id="optFast" type="checkbox"></label>
+        <label class="item"><span>Fast Play (quicker movement)</span><input id="optFast" type="checkbox"></label>
         <label class="item"><span>Enable Casino</span><input id="optCasino" type="checkbox" checked></label>
         <label class="item"><span>Enable Stocks</span><input id="optStocks" type="checkbox" checked></label>
         <label class="item"><span>Thai building names</span><input id="optThai" type="checkbox"></label>
@@ -211,19 +264,19 @@ border:1px solid #202633;box-shadow:0 40px 120px rgba(0,0,0,.6), inset 0 0 0 1px
         <div id="board" class="board"></div>
       </div>
 
-      <aside class="sidebar">
-        <div class="card">
+      <aside class="sidebar" aria-label="Game controls">
+        <div class="card turn-card">
           <div class="row spread">
             <div id="turnTitle"><strong>Turn —</strong></div>
             <div class="tag" id="macroTag">—</div>
           </div>
-          <div class="row" style="gap:8px;margin-top:8px">
-            <button class="btn primary" id="rollBtn">🎲 Roll</button>
+          <div class="turn-actions">
+            <button class="btn primary" id="rollBtn">Roll</button>
             <button class="btn" id="endBtn">End</button>
             <button class="btn" id="passBtn">Pass</button>
-            <button class="btn" id="gearBtn">⚙️</button>
+            <button class="btn" id="gearBtn" aria-label="Game settings">⚙</button>
           </div>
-          <div class="hint" id="hint">Roll to start. Doubles give an extra turn.</div>
+          <div class="hint" id="hint" aria-live="polite">Roll to start. Doubles give an extra turn.</div>
         </div>
 
         <div class="card">
@@ -259,9 +312,9 @@ border:1px solid #202633;box-shadow:0 40px 120px rgba(0,0,0,.6), inset 0 0 0 1px
 </div>
 
 <!-- Modal & Pass -->
-<div id="modal" class="modal"><div class="sheet" id="modalContent"></div></div>
-<div id="pass" class="pass"><div>
-  <h2 id="passTitle">Pass iPad to Next Player</h2>
+<div id="modal" class="modal"><div class="sheet" id="modalContent" role="dialog" aria-modal="true" aria-labelledby="modalHeading" tabindex="-1"></div></div>
+<div id="pass" class="pass"><div role="dialog" aria-modal="true" aria-labelledby="passTitle">
+  <h2 id="passTitle">Pass to the next player</h2>
   <p class="tag">When ready, tap continue.</p>
   <button class="btn primary" id="passGo">Continue</button>
 </div></div>
@@ -427,7 +480,8 @@ $("#goResume").onclick=()=>{
   if(!load()){ setStatus("No local game to resume. Start a new game."); return; }
   show("#game"); renderAll(); setStatus("Resumed");
 };
-$("#goSettings").onclick=()=>{ show("#setup"); };
+$("#goSettings").onclick=()=>$("#goNew").onclick();
+$("#backHome").onclick=()=>show("#home");
 
 const wizardPlayers=[];
 $("#addPlayer").onclick=()=>{
@@ -445,6 +499,7 @@ $("#addPlayer").onclick=()=>{
   renderWizardPreview();
 };
 
+$("#playerName").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); $("#addPlayer").click(); } });
 $("#scenario").onchange=renderWizardPreview;
 $("#optFast").onchange=e=>state.options.fast=e.target.checked;
 $("#optCasino").onchange=e=>state.options.casino=e.target.checked;
@@ -580,14 +635,15 @@ function renderBoard(){
   const el=$("#board"); el.innerHTML="";
   for(let i=0;i<40;i++){
     const pos=idxToGrid(i); const t=state.tiles[i];
-    const d=document.createElement("div"); d.className="tile"; d.style.gridRow=pos.r; d.style.gridColumn=pos.c;
+    const d=document.createElement("button"); d.className="tile"; d.type="button";d.setAttribute("aria-label",t.name); d.style.gridRow=pos.r; d.style.gridColumn=pos.c;
     let bar="", price="", owner="";
     if(t.type==="prop"){
       bar=`<div class="bar ${t.set}"></div>`;
       price=`<div class="price">${money(adjPrice(t))}${t.houses||t.hotel?` • ${t.hotel?'🏨':'🏠×'+t.houses}`:''}</div>`;
       if(t.owner!=null) owner=`<div class="owner ${escapeHtml(state.players[t.owner].color)}"></div>`;
     }
-    d.innerHTML=`${bar}<div>${t.name}</div>${price}${owner}`;
+    const shortLabels={go:"GO",bank:"BANK",chance:"?",jail:"JAIL",stock:"STK",chest:"+",casino:"CAS",free:"FREE",tax:"TAX",goto:"JAIL"};
+    d.innerHTML=`${bar}<span class="tileName">${escapeHtml(t.name)}</span><span class="tileShort" aria-hidden="true">${shortLabels[t.type]||i}</span>${price}${owner}`;
     d.onclick=()=>inspectTile(i);
     el.appendChild(d);
   }
@@ -796,6 +852,8 @@ function maybeFinishAuction(){
 }
 
 /* ================== Portfolio / Build ================== */
+$("#portfolioBtn").onclick=()=>{ if(!turnLocked()) openPortfolio(); };
+$("#helpBtn").onclick=()=>showModal(`<h3>How to play</h3><p>Roll to move. Buy an unowned property or send it to auction. If you land on someone else’s property, you may owe rent.</p><p>Use Portfolio to improve or mortgage properties, and use Bank to manage cash and loans. End your turn when you’re ready to pass the device.</p>`,[{label:"Close",primary:true,cb:closeModal}]);
 function openPortfolio(){
   const i=state.turn, p=current();
   const props=state.tiles.filter(t=>t.type==="prop"&&t.owner===i);
@@ -1016,12 +1074,14 @@ function inspectTile(i){
 }
 function showModal(html, buttons=[]){
   const box=$("#modalContent"); box.innerHTML=html+`<div class="btns">${buttons.map((b,i)=>`<button class="btn ${b.class||""} ${b.primary?"primary":""}" data-i="${i}">${b.label}</button>`).join("")}</div>`;
-  $("#modal").classList.add("open");
+  const title=box.querySelector("h3"); if(title)title.id="modalHeading";
+  $("#modal").classList.add("open"); box.focus({preventScroll:true});
   $$("#modalContent .btn").forEach(btn=>btn.onclick=()=>{ const i=+btn.getAttribute("data-i"); const b=buttons[i]; if(b&&b.cb) b.cb(); });
 }
 function closeModal(){ $("#modal").classList.remove("open"); }
-function openPass(){ $("#passTitle").textContent=`Pass iPad to ${state.players[state.turn]?.name||"Next"}`; $("#pass").classList.add("open"); }
-function closePass(){ $("#pass").classList.remove("open"); }
+document.addEventListener("keydown",e=>{ if(e.key==="Escape" && $("#modal").classList.contains("open") && !auction){ closeModal(); $("#rollBtn").focus(); } });
+function openPass(){ $("#passTitle").textContent=`Pass to ${state.players[state.turn]?.name||"the next player"}`; $("#pass").classList.add("open"); $("#passGo").focus(); }
+function closePass(){ $("#pass").classList.remove("open"); $("#rollBtn").focus(); }
 function persist(){
   if(state.online.active || state.phase==="moving") return;
   try{ localStorage.setItem("city-ledger-online", JSON.stringify(state)); }catch{ /* Storage is optional. */ }
