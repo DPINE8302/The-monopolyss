@@ -330,25 +330,49 @@ const Net = (() => {
   function hash(obj){ const s=JSON.stringify(obj); let h=2166136261>>>0; for(let i=0;i<s.length;i++){h^=s.charCodeAt(i); h=Math.imul(h,16777619);} return (h>>>0).toString(16); }
   function rid(){ return Math.random().toString(36).slice(2,8).toUpperCase(); }
   async function init(){ const { createClient } = window.supabase; supa = createClient(SUPABASE_URL, SUPABASE_ANON, { realtime:{ params:{ eventsPerSecond: 5 }}}); }
+  function waitForSubscription(channel){
+    return new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(new Error("Connection timed out")),5500);
+      channel.subscribe(status=>{
+        if(status==="SUBSCRIBED"){clearTimeout(timer);resolve();}
+        else if(["CHANNEL_ERROR","TIMED_OUT","CLOSED"].includes(status)){clearTimeout(timer);reject(new Error(status));}
+      });
+    });
+  }
+  async function leave(){
+    const active=chan; chan=null;
+    try{ if(active && supa) await supa.removeChannel(active); }catch{ /* Best effort. */ }
+  }
   async function hostCreate(_roomId, initialSnapshot, cbs={}) {
     isHost=true; roomId=_roomId; ({onIntentHost=()=>{},onSync=()=>{},onPresence=()=>{}}=cbs);
     chan = supa.channel(`room:${roomId}`, { config:{ broadcast:{ack:true}, presence:{ key: "host:"+rid() } }});
     chan.on('presence',{event:'sync'},()=>{ presence=chan.presenceState(); onPresence(presence); });
     chan.on('broadcast',{event:'intent'}, ({payload}) => { onIntentHost(payload); }); // host processes
     chan.on('broadcast',{event:'sync'},   ({payload}) => { onSync(payload); });
-    await chan.subscribe(async (status)=>{
-      if(status==='SUBSCRIBED'){
-        const snap = initialSnapshot();
-        await chan.send({type:'broadcast',event:'sync',payload:{snapshot:snap,turn:0,hash:hash(snap)}});
-      }
-    });
+    await waitForSubscription(chan);
+    const snap=initialSnapshot();
+    await chan.send({type:'broadcast',event:'sync',payload:{snapshot:snap,turn:0,hash:hash(snap)}});
   }
   async function clientJoin(_roomId, seatKey, cbs={}) {
     isHost=false; roomId=_roomId; ({onSync=()=>{},onPresence=()=>{}}=cbs);
     chan = supa.channel(`room:${roomId}`, { config:{ broadcast:{ack:true}, presence:{ key: seatKey || ("seat:"+rid()) } }});
     chan.on('presence',{event:'sync'},()=>{ presence=chan.presenceState(); onPresence(presence); });
-    chan.on('broadcast',{event:'sync'}, ({payload}) => { onSync(payload); });
-    await chan.subscribe();
+    let received=false, receive;
+    const firstState=new Promise(resolve=>{receive=resolve;});
+    chan.on('broadcast',{event:'sync'}, ({payload}) => {
+      if(!payload?.snapshot?.players?.length || payload.snapshot.tiles?.length!==40) return;
+      onSync(payload);
+      if(!received){received=true;receive();}
+    });
+    await waitForSubscription(chan);
+    if(!received){
+      let timer;
+      try{
+        await Promise.race([firstState,new Promise((_,reject)=>{
+          timer=setTimeout(()=>reject(new Error("No game state received")),5500);
+        })]);
+      }finally{ clearTimeout(timer); }
+    }
   }
   async function sendIntent(intent){ if(!chan) return; return chan.send({type:'broadcast',event:'intent',payload:intent}); }
   async function hostCommit(event, snapshot, turn){
@@ -356,7 +380,7 @@ const Net = (() => {
     // optional event fanout (audit UI), we skip separate 'event' channel for brevity
     await chan.send({type:'broadcast',event:'sync',payload:{snapshot,turn,hash:hash(snapshot)}});
   }
-  return { init, hostCreate, clientJoin, sendIntent, hostCommit,
+  return { init, leave, hostCreate, clientJoin, sendIntent, hostCommit,
            isHost:()=>isHost, room:()=>roomId, rid };
 })();
 
@@ -460,6 +484,7 @@ const state = {
 function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function show(id){ $$(".screen").forEach(x=>x.classList.remove("active")); $(id).classList.add("active"); }
 function currCodeForLocale(locale){ if(locale.startsWith("th")) return "THB"; if(locale.startsWith("en")) return "USD"; if(locale.startsWith("ja")) return "JPY"; return "USD"; }
+function compactMoney(n){ return new Intl.NumberFormat(state.currency.locale,{style:"currency",currency:currCodeForLocale(state.currency.locale),notation:"compact",maximumFractionDigits:1}).format(n); }
 function money(n, locale=state.currency.locale){ return new Intl.NumberFormat(locale,{style:"currency",currencyDisplay:"symbol",currency:currCodeForLocale(locale),maximumFractionDigits:0}).format(Math.round(n)); }
 const LOCATION_PREMIUM={lb:1,pk:1.15,or:1.27,rd:1.35,yl:1.45,gr:1.65,bl:1.95};
 function startingCash(sc){
@@ -527,7 +552,7 @@ $("#hostBtn").onclick = async ()=>{
   const room = Net.rid();
   const url = new URL(location.href);
   url.searchParams.set("room", room);
-  url.searchParams.set("host", "1");
+  url.searchParams.delete("host");
   state.online = { room, isHost:true, seatIndex:0, active:true };
   setStatus(`Hosting room ${room}`);
   // Move to setup to add players & start; host will publish snapshot on start.
@@ -541,12 +566,12 @@ $("#hostBtn").onclick = async ()=>{
     });
   };
   navigator.clipboard?.writeText(url.toString()).catch(()=>{});
-  logMsg(`Share link copied (try paste): ${url.toString()}`);
+  logMsg(`Guests enter room code ${room}. Guest link: ${url.toString()}`);
 };
 
 $("#joinBtn").onclick = async ()=>{
   const code = ($("#joinCode").value||"").trim().toUpperCase();
-  if(!code) { setStatus("Enter a room code"); return; }
+  if(!/^[A-Z0-9]{6}$/.test(code)) { setStatus("Enter a six-character room code"); return; }
   try{ await Net.init(); }catch{ setStatus("Online service not available. Local play still works."); return; }
   state.online = { room:code, isHost:false, seatIndex:null, active:true };
   setStatus(`Joining room ${code}…`);
@@ -558,11 +583,23 @@ $("#joinBtn").onclick = async ()=>{
     await Net.clientJoin(code, seatKey, {
       onSync: ({snapshot})=>{ applySnapshot(snapshot); renderAll(); }
     });
-    setStatus(`Joined room ${code}`);
+    if(state.online.active && state.online.room===code) setStatus(`Joined room ${code}`);
   };
 };
 
 /* ================== Game bootstrap ================== */
+function handleOnlineFailure(room,wasHost){
+  if(!state.online.active || state.online.room!==room) return;
+  state.online={active:false,isHost:false,room:null,seatIndex:null};
+  void Net.leave();
+  if(wasHost && state.players.length>=2){
+    setStatus("Online room unavailable. Continue on this device.");
+    hint("This game is now local. Pass the device after each turn.");
+    persist(); renderPanels();
+  }else{
+    show("#home"); setStatus("Couldn’t sync with the room. Try a local game.");
+  }
+}
 function bootstrapGame(scKey, wp){
   state.scenario=scKey;
   const sc=DATA.scenarios[scKey];
@@ -580,15 +617,22 @@ function bootstrapGame(scKey, wp){
       state.online.seatIndex = 0;
       buildBoard(sc); buildStocks(sc);
       logMsg(`Online host game: ${sc.name}.`);
-      state._startOnlineHost && state._startOnlineHost();
+      const room=state.online.room;
+      Promise.resolve(state._startOnlineHost?.()).then(()=>{
+        if(state.online.active&&state.online.room===room) setStatus(`Connected to room ${room}`);
+      }).catch(()=>handleOnlineFailure(room,true));
     }else{
       // Client: provision a minimal local seat for UI until first sync arrives.
       const me = wizardPlayers[0] || {name:"Guest", color:"t1", emoji:"🚗"};
       state.players = [me]; // replaced on first sync
+      state.phase="await-sync";
       state.online.seatIndex = 0; // will be updated by host snapshot
       buildBoard(sc); buildStocks(sc);
       logMsg(`Online client: waiting snapshot…`);
-      state._startOnlineClient && state._startOnlineClient();
+      const room=state.online.room;
+      Promise.resolve(state._startOnlineClient?.()).then(()=>{
+        if(state.online.active&&state.online.room===room) setStatus(`Joined room ${room}`);
+      }).catch(()=>handleOnlineFailure(room,false));
     }
   }else{
     // Local pass-and-play
@@ -596,7 +640,7 @@ function bootstrapGame(scKey, wp){
     buildBoard(sc); buildStocks(sc);
     logMsg(`Local game: ${sc.name}.`);
   }
-  setStatus("Game started");
+  setStatus(state.online.active ? "Connecting to the room…" : "Game started");
 }
 
 /* ================== Board & economy ================== */
@@ -639,7 +683,7 @@ function renderBoard(){
     let bar="", price="", owner="";
     if(t.type==="prop"){
       bar=`<div class="bar ${t.set}"></div>`;
-      price=`<div class="price">${money(adjPrice(t))}${t.houses||t.hotel?` • ${t.hotel?'🏨':'🏠×'+t.houses}`:''}</div>`;
+      price=`<div class="price">${compactMoney(adjPrice(t))}${t.houses||t.hotel?` • ${t.hotel?'🏨':'🏠×'+t.houses}`:''}</div>`;
       if(t.owner!=null) owner=`<div class="owner ${escapeHtml(state.players[t.owner].color)}"></div>`;
     }
     const shortLabels={go:"GO",bank:"BANK",chance:"?",jail:"JAIL",stock:"STK",chest:"+",casino:"CAS",free:"FREE",tax:"TAX",goto:"JAIL"};
@@ -691,7 +735,7 @@ $("#endBtn").onclick =()=> onlineGate("END",  {}, doEndLocally);
 $("#passBtn").onclick=()=>openPass();
 $("#passGo").onclick =()=>closePass();
 
-function turnLocked(){ return ["moving", "game-over"].includes(state.phase) || auction !== null; }
+function turnLocked(){ return ["moving","game-over","await-sync"].includes(state.phase) || auction!==null; }
 function syncTurnControls(){
   const locked = turnLocked();
   $("#rollBtn").disabled = locked || !(state.phase === "await-roll" || state.extraRoll);
@@ -1150,6 +1194,8 @@ function snapshotState(){
     scenario: state.scenario,
     day: state.day,
     turn: state.turn,
+    phase:state.phase,
+    extraRoll:state.extraRoll,
     macro: state.macro,
     options: state.options,
     players: state.players.map(p => ({
@@ -1167,7 +1213,7 @@ function snapshotState(){
   };
 }
 function applySnapshot(s){
-  Object.assign(state, { scenario:s.scenario, day:s.day, turn:s.turn, macro:s.macro, options:s.options||state.options });
+  Object.assign(state, { scenario:s.scenario, day:s.day, turn:s.turn, macro:s.macro, phase:s.phase||"await-roll", extraRoll:!!s.extraRoll, options:s.options||state.options });
   state.players = s.players;
   state.tiles   = s.tiles;
   state.stocks  = s.stocks;
