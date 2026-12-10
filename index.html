@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="City Ledger">
-<link rel="manifest" href="manifest.webmanifest" />
-<link rel="apple-touch-icon" href="icons/icon-192.png" />
+
+
 <meta name="theme-color" content="#0b0b0b">
 
 <!-- Supabase client (for online mode) -->
@@ -404,6 +404,7 @@ const state = {
 };
 
 /* ================== Utils ================== */
+function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function show(id){ $$(".screen").forEach(x=>x.classList.remove("active")); $(id).classList.add("active"); }
 function currCodeForLocale(locale){ if(locale.startsWith("th")) return "THB"; if(locale.startsWith("en")) return "USD"; if(locale.startsWith("ja")) return "JPY"; return "USD"; }
 function money(n){ return new Intl.NumberFormat(state.currency.locale,{style:"currency",currencyDisplay:"symbol",currency:currCodeForLocale(state.currency.locale),maximumFractionDigits:0}).format(Math.round(n)); }
@@ -415,7 +416,10 @@ function r(a,b){return Math.floor(Math.random()*(b-a+1))+a;}
 
 /* ================== Home/Setup wiring ================== */
 $("#goNew").onclick=()=>{ state.online.active=false; setStatus("Local mode"); show("#setup"); renderWizardPreview(); };
-$("#goResume").onclick=()=>{ load(); show("#game"); renderAll(); setStatus("Resumed"); };
+$("#goResume").onclick=()=>{
+  if(!load()){ setStatus("No local game to resume. Start a new game."); return; }
+  show("#game"); renderAll(); setStatus("Resumed");
+};
 $("#goSettings").onclick=()=>{ show("#setup"); };
 
 const wizardPlayers=[];
@@ -426,7 +430,7 @@ $("#addPlayer").onclick=()=>{
   if(wizardPlayers.length>=6){ setStatus("Max 6 players"); return; }
   wizardPlayers.push({name,color,emoji});
   const row=document.createElement("div"); row.className="item";
-  row.innerHTML=`<div>${emoji} <strong>${name}</strong><div class="tag">${color.toUpperCase()}</div></div>
+  row.innerHTML=`<div>${emoji} <strong>${escapeHtml(name)}</strong><div class="tag">${color.toUpperCase()}</div></div>
   <button class="btn warn">Remove</button>`;
   row.querySelector("button").onclick=()=>{ wizardPlayers.splice(Array.from(row.parentNode.children).indexOf(row),1); row.remove(); renderWizardPreview(); };
   $("#playerList").appendChild(row);
@@ -449,7 +453,7 @@ function renderWizardPreview(){
 
 $("#startGame").onclick=()=>{
   const scKey=$("#scenario").value;
-  if(wizardPlayers.length<2 && !state.online.active){ setStatus("Add at least 2 players"); return; }
+  if(wizardPlayers.length<2 && (!state.online.active || state.online.isHost)){ setStatus("Add at least 2 players"); return; }
   bootstrapGame(scKey, wizardPlayers);
   wizardPlayers.length=0; $("#playerList").innerHTML="";
   show("#game"); renderAll(); persist();
@@ -457,7 +461,7 @@ $("#startGame").onclick=()=>{
 
 /* ================== Host / Join UI ================== */
 $("#hostBtn").onclick = async ()=>{
-  await Net.init();
+  try{ await Net.init(); }catch{ setStatus("Online service not available. Local play still works."); return; }
   const room = Net.rid();
   const url = new URL(location.href);
   url.searchParams.set("room", room);
@@ -481,7 +485,7 @@ $("#hostBtn").onclick = async ()=>{
 $("#joinBtn").onclick = async ()=>{
   const code = ($("#joinCode").value||"").trim().toUpperCase();
   if(!code) { setStatus("Enter a room code"); return; }
-  await Net.init();
+  try{ await Net.init(); }catch{ setStatus("Online service not available. Local play still works."); return; }
   state.online = { room:code, isHost:false, seatIndex:null, active:true };
   setStatus(`Joining room ${code}…`);
   // Flow: join after setup so we know seat index and identity
@@ -504,6 +508,7 @@ function bootstrapGame(scKey, wp){
   state.currency.locale = sc.locale;
   state.macro={...sc.macro};
   state.day=1; state.turn=0; state.doubles=0; state.log=[]; state.phase="await-roll";
+  state.extraRoll=false; state.rentDiscount=null; auction=null;
   if(state.online.active){
     // In online mode, players are seats; host defines all seats here.
     if(state.online.isHost){
@@ -572,7 +577,7 @@ function renderBoard(){
     if(t.type==="prop"){
       bar=`<div class="bar ${t.set}"></div>`;
       price=`<div class="price">${money(adjPrice(t))}${t.houses||t.hotel?` • ${t.hotel?'🏨':'🏠×'+t.houses}`:''}</div>`;
-      if(t.owner!=null) owner=`<div class="owner ${state.players[t.owner].color}"></div>`;
+      if(t.owner!=null) owner=`<div class="owner ${escapeHtml(state.players[t.owner].color)}"></div>`;
     }
     d.innerHTML=`${bar}<div>${t.name}</div>${price}${owner}`;
     d.onclick=()=>inspectTile(i);
@@ -598,21 +603,22 @@ function renderTokens(){
   });
 }
 function renderPanels(){
-  $("#turnTitle").innerHTML=`<strong>Turn: ${state.players[state.turn]?.emoji||""} ${state.players[state.turn]?.name||"—"}</strong>`;
+  $("#turnTitle").innerHTML=`<strong>Turn: ${escapeHtml(state.players[state.turn]?.emoji||"")} ${escapeHtml(state.players[state.turn]?.name||"—")}</strong>`;
   $("#macroTag").textContent=`Infl ${pct(state.macro.inflation)} • Rate ${pct(state.macro.rate)} • Cap ${pct(state.macro.capRate)}`;
   $("#dayTag").textContent=`Day ${state.day}`;
-  $("#cashNow").textContent=money(current().cash);
+  $("#cashNow").textContent=money(current()?.cash ?? 0);
+  syncTurnControls();
   const wrap=$("#players"); wrap.innerHTML="";
   state.players.forEach((p,i)=>{
     const card=document.createElement("div"); card.className="item";
     const props=state.tiles.filter(t=>t.type==="prop"&&t.owner===i).length;
-    card.innerHTML=`<div>${p.emoji} <strong>${p.name}</strong><div class="tag">Pos ${p.pos}${p.inJail?" • Detained":""} • Props ${props}</div></div>
-    <div style="text-align:right"><div>${money(p.cash)}</div><div class="tag">${p.color.toUpperCase()}</div></div>`;
+    card.innerHTML=`<div>${escapeHtml(p.emoji)} <strong>${escapeHtml(p.name)}</strong><div class="tag">Pos ${p.pos}${p.inJail?" • Detained":""} • Props ${props}</div></div>
+    <div style="text-align:right"><div>${money(p.cash)}</div><div class="tag">${escapeHtml(p.color.toUpperCase())}</div></div>`;
     wrap.appendChild(card);
   });
 }
 function renderLog(){ $("#log").textContent = state.log.map(x=>"• "+x).join("\n"); }
-function renderAll(){ renderBoard(); renderPanels(); }
+function renderAll(){ renderBoard(); renderPanels(); renderLog(); }
 
 /* ================== Turn flow & movement ================== */
 function current(){ return state.players[state.turn]; }
@@ -621,33 +627,59 @@ $("#endBtn").onclick =()=> onlineGate("END",  {}, doEndLocally);
 $("#passBtn").onclick=()=>openPass();
 $("#passGo").onclick =()=>closePass();
 
-function doRollLocally(){
-  const p=current(); if(!p) return {kind:"NOP"};
+function turnLocked(){ return ["moving", "game-over"].includes(state.phase) || auction !== null; }
+function syncTurnControls(){
+  const locked = turnLocked();
+  $("#rollBtn").disabled = locked || !(state.phase === "await-roll" || state.extraRoll);
+  $("#endBtn").disabled = locked || state.phase === "await-roll";
+  $("#buyBtn").disabled = locked;
+}
+
+async function doRollLocally(){
+  const p=current();
+  if(!p || turnLocked() || !(state.phase === "await-roll" || state.extraRoll)) return {kind:"NOP"};
+  const a=r(1,6), b=r(1,6);
+  const double=a===b;
+  state.dice=[a,b]; state.extraRoll=false; state.phase="moving"; syncTurnControls();
+  logMsg(`${p.name} rolls ${a}+${b}${p.inJail?" in Detention":""}.`);
   if(p.inJail){
-    const a=r(1,6), b=r(1,6); state.dice=[a,b]; logMsg(`${p.name} rolls ${a}+${b} in Detention.`);
-    if(a===b){ p.inJail=false;p.jailTries=0; animateMove(a+b); postMove(true); }
-    else{ p.jailTries++; if(p.jailTries>=3){ pay(p,state.macro.salary*0.2,"Detention fine"); p.inJail=false;p.jailTries=0; animateMove(a+b); postMove(false);} else doEndLocally(); }
-    return {kind:"ROLL",dice:[a,b]};
+    if(double){ p.inJail=false; p.jailTries=0; }
+    else {
+      p.jailTries++;
+      if(p.jailTries<3){ postMove(false); return doEndLocally(); }
+      pay(p,state.macro.salary*0.2,"Detention fine"); p.inJail=false; p.jailTries=0;
+    }
+    state.doubles=0;
+    await animateMove(p,a+b);
+    onLand();
+    postMove(false);
+  } else {
+    state.doubles=double ? state.doubles+1 : 0;
+    if(state.doubles>=3){
+      sendToJail(p); postMove(false); return doEndLocally();
+    }
+    await animateMove(p,a+b);
+    onLand();
+    postMove(double && !p.inJail);
   }
-  const a=r(1,6), b=r(1,6); state.dice=[a,b]; logMsg(`${p.name} rolls ${a}+${b}.`);
-  animateMove(a+b);
-  if(a===b){ state.doubles++; if(state.doubles===3){ sendToJail(p); doEndLocally(true); } else postMove(true); }
-  else { state.doubles=0; postMove(false); }
   return {kind:"ROLL",dice:[a,b]};
 }
-function animateMove(steps){
-  const p=current(); let remaining=steps;
-  const step=()=>{
-    if(remaining<=0){ onLand(); return; }
-    const old=p.pos; p.pos=(p.pos+1)%40; renderTokens();
+async function animateMove(p,steps){
+  for(let i=0;i<steps;i++){
+    p.pos=(p.pos+1)%40; renderTokens();
     if(p.pos===0){ p.cash+=state.macro.salary; logMsg(`${p.name} collects ${money(state.macro.salary)} for passing GO.`); dailyFinance(p); }
-    remaining--; setTimeout(step, 200);
-  }; step();
+    if(i<steps-1) await new Promise(resolve=>setTimeout(resolve,state.options.fast?65:170));
+  }
 }
-function postMove(double){ state.phase="post-roll"; hint(double?"Doubles! Roll again or End.":"Buy/Manage or End."); renderPanels(); }
+function postMove(double){
+  state.phase="post-roll"; state.extraRoll=double;
+  hint(double?"Doubles! Roll again or End.":"Buy/Manage or End."); renderPanels();
+}
 function doEndLocally(silent=false){
+  if(turnLocked() || state.phase==="await-roll") return {kind:"NOP"};
   macroTick();
   state.turn=(state.turn+1)%state.players.length;
+  state.doubles=0; state.extraRoll=false;
   state.phase="await-roll"; hint("Pass iPad, then Roll.");
   renderPanels(); if(!silent) openPass();
   return {kind:"END"};
@@ -657,7 +689,7 @@ function doEndLocally(silent=false){
 function onLand(){
   const p=current(); const t=state.tiles[p.pos];
   if(!t) return;
-  setStatus(`${p.name} → ${t.name}`);
+  setStatus(`${escapeHtml(p.name)} → ${t.name}`);
   switch(t.type){
     case "prop":
       if(t.owner==null){ offerBuyOrAuction(t); }
@@ -687,7 +719,9 @@ function offerBuyOrAuction(tile){
     {label:"Skip",cb:closeModal}
   ]);
 }
-function doBuyLocal(tile){ const p=current(); const price=adjPrice(tile);
+function doBuyLocal(tile){ const p=current();
+  if(!p || !tile || tile.type!=="prop" || tile.owner!=null || tile.i!==p.pos) return {kind:"NOP"};
+  const price=adjPrice(tile);
   if(p.cash>=price){ p.cash-=price; tile.owner=state.turn; logMsg(`${p.name} bought ${tile.name}.`); closeModal(); renderAll(); return {kind:"BUY",tile:tile.i}; }
   closeModal(); showModal(`<h3>Need funds</h3><p>Open Bank for a loan?</p>`,[{label:"Open Bank",primary:true,cb:()=>{closeModal();openBank();}},{label:"Cancel",cb:closeModal}]);
   return {kind:"NOP"};
@@ -696,23 +730,24 @@ function doBuyLocal(tile){ const p=current(); const price=adjPrice(tile);
 /* — Auctions (host authoritative; clients send BID/PASS) — */
 let auction = null;
 function startAuctionLocal(tile, startPrice){
+  if(!tile || tile.type!=="prop" || tile.owner!=null || tile.i!==current()?.pos || auction) return {kind:"NOP"};
   auction = { tile:tile.i, current:Math.max(startPrice*0.4,1), bidder:null, passed:new Set() };
-  renderAuctionModal();
+  syncTurnControls(); renderAuctionModal();
   return {kind:"AUCTION_START", tile:tile.i, current:auction.current};
 }
 function renderAuctionModal(){
   const t = state.tiles[auction.tile];
   const rows = state.players.map((pl,idx)=>`
     <div class="item">
-      <div>${pl.emoji} <strong>${pl.name}</strong> <span class="tag">Cash ${money(pl.cash)}</span></div>
+      <div>${escapeHtml(pl.emoji)} <strong>${escapeHtml(pl.name)}</strong> <span class="tag">Cash ${money(pl.cash)}</span></div>
       <div>
-        <button class="btn" data-i="${idx}" data-act="bid">Bid +${money(Math.max(adjPrice(t)*0.05, state.macro.salary*0.05))}</button>
-        <button class="btn warn" data-i="${idx}" data-act="pass">Pass</button>
+        <button class="btn" data-i="${idx}" data-act="bid" ${auction.passed.has(idx) || auction.bidder===idx?"disabled":""}>Bid +${money(Math.max(adjPrice(t)*0.05, state.macro.salary*0.05))}</button>
+        <button class="btn warn" data-i="${idx}" data-act="pass" ${auction.passed.has(idx) || auction.bidder===idx?"disabled":""}>Pass</button>
       </div>
     </div>`).join("");
   showModal(`<h3>Auction: ${t.name}</h3>
-    <p>Current: <strong>${money(auction.current)}</strong> ${auction.bidder!=null?`by ${state.players[auction.bidder].name}`:"(no bidder yet)"}</p>
-    ${rows}`,[{label:"Close (cancel)",cb:()=>{auction=null; closeModal();}}]);
+    <p>Current: <strong>${money(auction.current)}</strong> ${auction.bidder!=null?`by ${escapeHtml(state.players[auction.bidder].name)}`:"(no bidder yet)"}</p>
+    ${rows}`,[{label:"Close (cancel)",cb:()=>{auction=null; closeModal(); renderPanels();}}]);
   $("#modalContent").onclick=(e)=>{
     const b=e.target.closest("button[data-act]"); if(!b) return;
     const i=+b.getAttribute("data-i"); const act=b.getAttribute("data-act");
@@ -728,20 +763,27 @@ function renderAuctionModal(){
   };
 }
 function hostBid(idx){
+  if(!auction || !state.players[idx] || auction.passed.has(idx) || auction.bidder===idx) return;
   const t = state.tiles[auction.tile];
   const inc = Math.max(adjPrice(t)*0.05, state.macro.salary*0.05);
   const newBid = auction.current + inc;
   if(state.players[idx].cash>=newBid){ auction.current=newBid; auction.bidder=idx; renderAuctionModal(); maybeFinishAuction(); }
 }
-function hostPass(idx){ auction.passed.add(idx); renderAuctionModal(); maybeFinishAuction(); }
+function hostPass(idx){
+  if(!auction || !state.players[idx] || auction.bidder===idx) return;
+  auction.passed.add(idx); renderAuctionModal(); maybeFinishAuction();
+}
 function maybeFinishAuction(){
   const n=state.players.length;
   const activeCount = n - auction.passed.size;
-  if(activeCount<=1 && auction.bidder!=null){
+  if(activeCount===0){
+    auction=null; closeModal(); renderAll(); persist(); return;
+  }
+  if(activeCount===1 && auction.bidder!=null){
     // assign to winner
     const tile = state.tiles[auction.tile]; const w=state.players[auction.bidder];
     if(w.cash>=auction.current){ w.cash-=auction.current; tile.owner=auction.bidder; logMsg(`Auction won by ${w.name} for ${money(auction.current)} (${tile.name}).`); }
-    auction=null; closeModal(); renderAll();
+    auction=null; closeModal(); renderAll(); persist();
   }
 }
 
@@ -758,20 +800,21 @@ function openPortfolio(){
         <div class="tag">Rent ${money(rent)} • Value ${money(price)} ${t.mortgaged?'• Mortgaged':''}</div>
       </div>
       <div>
-        <button class="btn" data-act="mort" data-name="${t.name}">Mortgage</button>
-        <button class="btn" data-act="unmort" data-name="${t.name}">Unmortgage</button>
-        <button class="btn" data-act="house" data-name="${t.name}" ${buildDisabled?'disabled':''}>Build House (${money(t.houseCost)})</button>
-        <button class="btn" data-act="hotel" data-name="${t.name}" ${t.houses<4||buildDisabled?'disabled':''}>Build Hotel (${money(t.houseCost*2)})</button>
+        <button class="btn" data-act="mort" data-tile="${t.i}">Mortgage</button>
+        <button class="btn" data-act="unmort" data-tile="${t.i}">Unmortgage</button>
+        <button class="btn" data-act="house" data-tile="${t.i}" ${buildDisabled?'disabled':''}>Build House (${money(t.houseCost)})</button>
+        <button class="btn" data-act="hotel" data-tile="${t.i}" ${t.houses<4||buildDisabled?'disabled':''}>Build Hotel (${money(t.houseCost*2)})</button>
       </div>
     </div>`;
   }).join("") || `<div class="tag">No properties</div>`;
-  showModal(`<h3>${p.name} — Portfolio</h3>${rows}`,[{label:"Close",primary:true,cb:closeModal}]);
+  showModal(`<h3>${escapeHtml(p.name)} — Portfolio</h3>${rows}`,[{label:"Close",primary:true,cb:closeModal}]);
   $("#modalContent").onclick=(e)=>{
     const b=e.target.closest("button[data-act]"); if(!b) return;
-    const name=b.getAttribute("data-name"); const t=state.tiles.find(x=>x.name===name);
+    const tile=Number(b.getAttribute("data-tile")); const t=state.tiles[tile];
+    if(!t || t.owner!==state.turn) return;
     const act=b.getAttribute("data-act");
     const actMap = {mort:"MORT",unmort:"UNMORT",house:"BUILD_HOUSE",hotel:"BUILD_HOTEL"};
-    onlineGate(actMap[act], {name}, ()=>{
+    onlineGate(actMap[act], {tile}, ()=>{
       if(act==="mort"){ if(!t.mortgaged){ t.mortgaged=true; current().cash+=adjPrice(t)*0.5; logMsg(`Mortgaged ${t.name}.`);} }
       if(act==="unmort"){ if(t.mortgaged){ const cost=adjPrice(t)*0.5*1.1; if(current().cash>=cost){ current().cash-=cost; t.mortgaged=false; logMsg(`Unmortgaged ${t.name}.`);} else logMsg("Not enough cash."); } }
       if(act==="house"){ if(!t.hotel && t.houses<4 && current().cash>=t.houseCost){ current().cash-=t.houseCost; t.houses++; logMsg(`Built house on ${t.name}.`);} }
@@ -891,9 +934,9 @@ function dailyFinance(p, silent){
 function pay(p,amt,tag){ p.cash-=amt; if(tag) logMsg(`${tag} (${money(amt)})`); if(p.cash<0) insolvent(p); renderPanels(); }
 function transfer(from,to,amt,tag){ from.cash-=amt; to.cash+=amt; logMsg(`${tag}: ${from.name} → ${to.name} ${money(amt)}`); if(from.cash<0) insolvent(from); renderPanels(); }
 function insolvent(p){
-  showModal(`<h3>${p.name} is Insolvent</h3><p>Mortgage properties or declare bankruptcy.</p>`,
+  showModal(`<h3>${escapeHtml(p.name)} is Insolvent</h3><p>Mortgage properties or declare bankruptcy.</p>`,
   [{label:"Auto-mortgage",cb:()=>{autoMortgage(p); closeModal();}},
-   {label:"Bankruptcy",class:"warn",cb:()=>{bankrupt(p); closeModal();}},
+   {label:"Bankruptcy",class:"warn",cb:()=>{closeModal(); bankrupt(p);}},
    {label:"Cancel",primary:true,cb:closeModal}]);
 }
 function autoMortgage(p){
@@ -904,12 +947,27 @@ function autoMortgage(p){
 }
 function bankrupt(p){
   const idx=state.players.indexOf(p);
-  state.tiles.forEach(t=>{ if(t.owner===idx){ t.owner=null; t.mortgaged=false; t.houses=0; t.hotel=false; }});
-  state.stocks.forEach(s=>{ s.pos[idx]=0; });
+  if(idx<0 || state.players.length<2) return;
+  state.tiles.forEach(t=>{
+    if(t.owner===idx){ t.owner=null; t.mortgaged=false; t.houses=0; t.hotel=false; }
+    else if(t.owner>idx) t.owner--;
+  });
+  state.stocks.forEach(s=>{
+    s.pos=Object.fromEntries(Object.entries(s.pos).filter(([seat])=>Number(seat)!==idx)
+      .map(([seat,value])=>[Number(seat)>idx?Number(seat)-1:seat,value]));
+  });
   state.players.splice(idx,1);
+  const wasCurrent=idx===state.turn;
+  if(idx<state.turn) state.turn--;
   if(state.turn>=state.players.length) state.turn=0;
-  if(state.players.length===1) showModal(`<h3>${state.players[0].name} Wins!</h3>`,[{label:"OK",primary:true,cb:closeModal}]);
-  renderAll();
+  state.doubles=0; state.extraRoll=false;
+  if(state.players.length===1){
+    state.phase="game-over";
+    showModal(`<h3>${escapeHtml(state.players[0].name)} Wins!</h3>`,[{label:"OK",primary:true,cb:closeModal}]);
+  } else if(wasCurrent) {
+    state.phase="await-roll";
+  }
+  renderAll(); persist();
 }
 function sendToJail(p){ p.inJail=true; p.pos=10; p.jailTries=0; renderTokens(); logMsg(`${p.name} sent to Detention.`); }
 
@@ -926,17 +984,30 @@ function showModal(html, buttons=[]){
   $$("#modalContent .btn").forEach(btn=>btn.onclick=()=>{ const i=+btn.getAttribute("data-i"); const b=buttons[i]; if(b&&b.cb) b.cb(); });
 }
 function closeModal(){ $("#modal").classList.remove("open"); }
-function openPass(){ $("#passTitle").textContent=`Pass iPad to ${state.players[(state.turn+1)%state.players.length]?.name||"Next"}`; $("#pass").classList.add("open"); }
+function openPass(){ $("#passTitle").textContent=`Pass iPad to ${state.players[state.turn]?.name||"Next"}`; $("#pass").classList.add("open"); }
 function closePass(){ $("#pass").classList.remove("open"); }
-function persist(){ localStorage.setItem("city-ledger-online", JSON.stringify(state)); }
-function load(){ const raw=localStorage.getItem("city-ledger-online"); if(!raw) return; const s=JSON.parse(raw); Object.assign(state,s); }
+function persist(){
+  if(state.online.active || state.phase==="moving") return;
+  try{ localStorage.setItem("city-ledger-online", JSON.stringify(state)); }catch{ /* Storage is optional. */ }
+}
+function load(){
+  try{
+    const s=JSON.parse(localStorage.getItem("city-ledger-online") || "null");
+    if(!s || s.online?.active || !DATA.scenarios[s.scenario] || !Array.isArray(s.tiles) || s.tiles.length!==40 ||
+       !Array.isArray(s.players) || !s.players[s.turn] || !Array.isArray(s.log) || !Array.isArray(s.stocks) ||
+       !s.currency || !s.macro || !s.options) return false;
+    Object.assign(state,s);
+    if(state.phase==="moving"){ state.phase="post-roll"; state.extraRoll=false; }
+    auction=null; return true;
+  }catch{ return false; }
+}
 
 /* ================== Online orchestration ================== */
 async function onlineGate(type, data, localApply){
-  if(!state.online.active){ const event = localApply(); persist(); return event; }
+  if(!state.online.active){ const event = await localApply(); persist(); return event; }
   if(state.online.isHost){
     // Host executes immediately and commits
-    const event = localApply();
+    const event = await localApply();
     await Net.hostCommit(event, snapshotState(), state.day*1000+state.turn);
     return event;
   }else{
@@ -946,12 +1017,12 @@ async function onlineGate(type, data, localApply){
   }
 }
 function isSeatTurn(seat){ return seat===state.turn; }
-function handleIntentHost(intent){
+async function handleIntentHost(intent){
   // Basic validation
   if(!isSeatTurn(intent.fromSeat) && ["BID","PASS"].indexOf(intent.type)===-1) return;
   let event={kind:intent.type};
   switch(intent.type){
-    case "ROLL": event=doRollLocally(); break;
+    case "ROLL": event=await doRollLocally(); break;
     case "END":  event=doEndLocally();  break;
     case "BUY":  { const t=state.tiles[intent.data.tile]; event=doBuyLocal(t); } break;
     case "AUCTION_START": { const t=state.tiles[intent.data.tile]; event=startAuctionLocal(t, adjPrice(t)); } break;
@@ -1019,12 +1090,16 @@ $("#gearBtn").onclick=()=>{ showModal(`<h3>Settings</h3>
   $("#setThai").onchange=e=>{
     state.options.thai=e.target.checked;
     const sc=DATA.scenarios[state.scenario];
-    buildBoard(sc); renderBoard();
+    const existing=state.tiles;
+    buildBoard(sc);
+    const names=state.tiles;
+    state.tiles=existing.map((tile,i)=>({...tile,name:names[i].name}));
+    renderBoard(); persist();
   };
 };
 
 /* ================== Boot ================== */
-if("serviceWorker" in navigator){ window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js")); }
+if("serviceWorker" in navigator){ window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{})); }
 
 (function boot(){
   const params = new URLSearchParams(location.search);
@@ -1032,7 +1107,7 @@ if("serviceWorker" in navigator){ window.addEventListener("load",()=>navigator.s
   if(room){
     // If URL carries a room, pre-fill Online
     (async ()=>{
-      await Net.init();
+      try{ await Net.init(); }catch{ show("#home"); setStatus("Online service not available. Local play still works."); return; }
       state.online = { room, isHost, seatIndex:0, active:true };
       if(isHost){
         show("#setup"); renderWizardPreview();

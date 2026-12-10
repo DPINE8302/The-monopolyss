@@ -1,32 +1,20 @@
-const CACHE = "city-ledger-v1";
-const ASSETS = [
-  "./",
-  "./index.html",
-  "./manifest.webmanifest",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png"
-];
-
-self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
+const CACHE = "city-ledger-v2";
+const ENTRY = new URL("./index.html", self.registration.scope).href;
+self.addEventListener("install", event => {
+  event.waitUntil(caches.open(CACHE).then(cache => cache.add(ENTRY)).then(() => self.skipWaiting()));
 });
-
-self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-  );
+self.addEventListener("activate", event => {
+  event.waitUntil(caches.delete("city-ledger-v1").then(() => self.clients.claim()));
 });
-
-self.addEventListener("fetch", (e) => {
-  const url = new URL(e.request.url);
-  if (url.origin === location.origin) {
-    e.respondWith(
-      caches.match(e.request).then(res => res || fetch(e.request).then(resp => {
-        const copy = resp.clone();
-        caches.open(CACHE).then(c => c.put(e.request, copy));
-        return resp;
-      }).catch(() => caches.match("./index.html")))
-    );
-  }
+self.addEventListener("fetch", event => {
+  const url = new URL(event.request.url);
+  if (event.request.mode !== "navigate" || !url.href.startsWith(self.registration.scope) ||
+      !["", "index.html"].includes(url.pathname.slice(new URL(self.registration.scope).pathname.length))) return;
+  event.respondWith(fetch(event.request).then(async response => {
+    if (response.ok) {
+      const copy = response.clone();
+      try { await (await caches.open(CACHE)).put(ENTRY, copy); } catch { /* Keep the fresh network response. */ }
+    }
+    return response;
+  }).catch(async () => (await (await caches.open(CACHE)).match(ENTRY)) || Response.error()));
 });
